@@ -10,8 +10,10 @@ admin/officer dashboards, and more. This sandbox session started fresh with none
 present, and reconstructing all of that from memory risked being both incomplete and
 inconsistent with whatever you'd actually built and modified since.
 
-Instead, this is a **complete, real backend scoped precisely to the 6 modules the Android app
-actually calls**: Auth, Land, Disease Detection, Mandi Prices, Coupons/Subsidy, Weather. Every
+Instead, this is a **complete backend covering every module the Android app calls**:
+Auth, Land, Disease Detection, Mandi Prices, Coupons/Subsidy, Weather, Crop
+Recommendation, Government Schemes, Marketplace (listings + orders), Machinery
+Rental (listings + bookings), and the AI Assistant. Every
 endpoint, every request/response field, was hand-checked against the Android app's actual Kotlin
 model classes (`AuthResponse`, `DiseaseAnalysisResponse`, `MyLimitsResponse`, etc.) and
 `ApiService.kt` — they should match exactly.
@@ -91,22 +93,51 @@ reduced-scope backend (no admin-only routes exist here), but harmless to have.
 | POST | `/api/auth/login` | Public | |
 | GET | `/api/auth/me` | JWT | |
 | GET | `/api/lands` | JWT, farmer | |
-| POST | `/api/lands` | JWT, farmer | not called by the app yet, included for completeness |
+| POST | `/api/lands` | JWT, farmer | |
+| PATCH | `/api/lands/:id` | JWT, farmer | |
+| DELETE | `/api/lands/:id` | JWT, farmer | |
 | POST | `/api/disease/analyze` | JWT, farmer | multipart field name: `cropImage` |
 | GET | `/api/disease/history` | JWT, farmer | |
 | GET | `/api/mandi/prices` | JWT, farmer | `?commodity=&state=&district=` |
 | GET | `/api/coupons/mine` | JWT, farmer | `?status=` |
 | GET | `/api/coupons/my-limits` | JWT, farmer | the land-proportional entitlement summary |
 | POST | `/api/coupons` | JWT, farmer | `{landId, product, productCategory, quantityValue, crop?}` |
+| PATCH | `/api/coupons/:id/cancel` | JWT, farmer | |
+| GET | `/api/coupons/lookup/:code` | JWT, dealer/agri_officer | |
+| POST | `/api/coupons/redeem` | JWT, dealer/agri_officer | |
+| POST | `/api/crop-recommendations` | JWT, farmer | |
+| GET | `/api/crop-recommendations/history` | JWT, farmer | |
+| GET | `/api/schemes` | JWT, farmer | |
+| GET | `/api/marketplace/listings` | JWT, farmer/buyer | `?category=&search=` |
+| POST | `/api/marketplace/orders` | JWT, farmer/buyer | |
+| GET | `/api/marketplace/orders/mine` | JWT, farmer/buyer | |
+| GET | `/api/marketplace/listings/mine` | JWT, farmer | |
+| POST | `/api/marketplace/listings` | JWT, farmer | |
+| PATCH | `/api/marketplace/listings/:id` | JWT, farmer | |
+| PATCH | `/api/marketplace/listings/:id/deactivate` | JWT, farmer | |
+| GET | `/api/marketplace/orders/received` | JWT, farmer | |
+| PATCH | `/api/marketplace/orders/:id/status` | JWT, farmer | |
+| GET | `/api/machinery` | JWT, farmer | `?category=` |
+| POST | `/api/machinery` | JWT, machinery_owner | |
+| GET | `/api/machinery/mine` | JWT, machinery_owner | |
+| PATCH | `/api/machinery/:id` | JWT, machinery_owner | |
+| PATCH | `/api/machinery/:id/deactivate` | JWT, machinery_owner | |
+| GET | `/api/machinery/bookings/mine` | JWT, farmer | |
+| POST | `/api/machinery/bookings` | JWT, farmer | |
+| GET | `/api/machinery/bookings/received` | JWT, machinery_owner | |
+| PATCH | `/api/machinery/bookings/:id/status` | JWT, machinery_owner | |
+| POST | `/api/assistant/ask` | JWT, farmer | |
 | GET | `/api/weather` | JWT, farmer | `?lat=&lng=` |
 
 ## What's deliberately not here
 
-Marketplace, machinery rental, government schemes content, input rates beyond mandi, admin/
-officer dashboards, notifications. None of these are called by the current Android app. Adding
-them back follows the exact same pattern already established: a model in `models/`, a controller
-in `controllers/`, a route in `routes/` mounted in `server.js`, and — if the Android app needs to
-call it too — a matching endpoint added to `ApiService.kt` on the Android side.
+Admin/officer dashboards, notifications, and input-rate listings beyond mandi are not
+included. Marketplace, machinery rental, government schemes, crop recommendation, and
+the AI assistant *are* included (see the endpoint table). Adding anything else follows
+the exact same pattern already established: a model in `models/`, a controller
+in `controllers/`, a route in `routes/` mounted in `server.js`, and — if the
+Android app needs to call it too — a matching endpoint added to `ApiService.kt` on
+the Android side.
 
 ## The Gemini key format note
 
