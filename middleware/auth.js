@@ -14,7 +14,10 @@ export const protect = async (req, res, next) => {
     }
 
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id);
+    // Accept both claim names: tokens minted by the current code use `id`,
+    // tokens minted before the rebuild use `userId`. Without this, deploying
+    // the rebuild logs out every already-signed-in user.
+    const user = await User.findById(decoded.id ?? decoded.userId);
 
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, message: "Not authorized — user not found or inactive." });
