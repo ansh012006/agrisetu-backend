@@ -1,45 +1,70 @@
-import { callGemini } from "./gemini.js";
+import { GoogleGenerativeAI } from "@google/generative-ai";
+import { GeminiServiceError } from "./gemini.js";
 
-const AGRICULTURE_CONTEXT = `You are AgriSetu AI, a helpful agricultural assistant for Indian farmers. You provide practical advice on:
-- Crop selection and rotation
-- Pest and disease management
-- Weather-based farming decisions
-- Government schemes (PM-KISAN, PMFBY, etc.)
-- Market prices and selling strategies
-- Sustainable farming practices
-- Soil health and fertilizers
-- Irrigation and water management
+const TIMEOUT_MS = Number(process.env.GEMINI_TIMEOUT_MS) || 30000;
 
-Be concise, practical, and use simple language. When mentioning government schemes, give accurate information.`;
+const SYSTEM_PROMPT =
+  "You are AgriSetu's farmer assistant, helping Indian farmers with practical questions " +
+  "about crops, farming techniques, government schemes, market prices, weather-related " +
+  "farming decisions, and using this app. Answer in clear, simple language a farmer with " +
+  "no technical background can follow. Keep answers concise - a few short paragraphs at " +
+  "most, not an essay. If a question involves a specific pesticide dosage, medical " +
+  "situation, or anything requiring in-person expert judgment, say so plainly and suggest " +
+  "they consult their local agriculture officer or Krishi Vigyan Kendra rather than " +
+  "guessing at specifics that could cause real harm if wrong.";
 
-// ponytail: take user location so advice is region-specific (e.g. monsoon timing, mandi prices)
-export async function askAssistant(question, context = "", location = null) {
-  if (!question || !String(question).trim()) {
-  const { GeminiServiceError } = await import("./gemini.js");
-  throw new GeminiServiceError("Question is required.", 400, "MISSING_QUESTION");
+const withTimeout = (promise, ms) =>
+  Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new GeminiServiceError("The AI service took too long to respond. Please try again.", 504, "TIMEOUT")), ms)
+    ),
+  ]);
+
+/**
+ * Deliberately stateless for this first version - each question is
+ * answered independently, with no memory of earlier questions in the
+ * same session. A real multi-turn conversation (remembering context
+ * across questions) is a reasonable future improvement, but adds real
+ * complexity (conversation storage, context-window management) that
+ * isn't justified for a first working version of this feature.
+ */
+export const askAssistant = async (question) => {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) {
+    throw new GeminiServiceError("The AI assistant is not configured on the server (missing GEMINI_API_KEY).", 503, "NOT_CONFIGURED");
+  }
+  if (!question || !question.trim()) {
+    throw new GeminiServiceError("A question is required.", 400, "MISSING_QUESTION");
   }
 
-  let locationBlock = "";
-  if (location) {
-  const parts = [];
-  if (location.state) parts.push(`State: ${location.state}`);
-  if (location.district) parts.push(`District: ${location.district}`);
-  if (location.village) parts.push(`Village: ${location.village}`);
-  if (location.season) parts.push(`Season: ${location.season}`);
-  if (parts.length > 0) locationBlock = `\n\nUser's location:\n${parts.join(", ")}\n`;
-  }
+  const genAI = new GoogleGenerativeAI(apiKey);
+  const model = genAI.getGenerativeModel({
+    model: process.env.GEMINI_MODEL || "gemini-3.6-flash",
+    systemInstruction: SYSTEM_PROMPT,
+  });
 
-  const prompt = `${AGRICULTURE_CONTEXT}${locationBlock}
-
-${context ? `Farmer context:\n${context}\n` : ""}Farmer's question: ${question}
-
-Provide a helpful, concise answer (2-4 sentences). Tailor the answer to the user's location when relevant (e.g. sowing windows, regional pests, local schemes).`;
-
+  let result;
   try {
-  // ponytail: lite model for short chat answers; vision keeps full model
-  const answer = await callGemini(prompt, { model: process.env.GEMINI_CHAT_MODEL || "gemini-3.8-flash" });
-  return answer;
+    result = await withTimeout(model.generateContent(question.trim()), TIMEOUT_MS);
   } catch (err) {
-  throw err;
+    if (err instanceof GeminiServiceError) throw err;
+
+    const status = err?.status ?? err?.response?.status ?? err?.cause?.status;
+    if (status === 429) {
+      throw new GeminiServiceError("The AI assistant is receiving too many requests right now. Please try again in a moment.", 429, "RATE_LIMITED");
+    }
+    if (status === 401 || status === 403) {
+      throw new GeminiServiceError("The AI assistant rejected the request. The API key may be invalid or lack permission.", 502, "AUTH_FAILED");
+    }
+    console.error("[Assistant] Unclassified error reaching the AI service:", err?.message || err, err?.cause || "");
+    throw new GeminiServiceError("Could not reach the AI assistant. Please check your network connection and try again.", 502, "NETWORK_ERROR");
   }
-}
+
+  const answer = result?.response?.text()?.trim();
+  if (!answer) {
+    throw new GeminiServiceError("The AI assistant did not return an answer. Please try rephrasing your question.", 502, "EMPTY_RESPONSE");
+  }
+
+  return answer;
+};

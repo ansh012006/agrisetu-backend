@@ -32,6 +32,7 @@ const RULES = [
   { crop: "", product: "Urea", productCategory: "fertilizer", quantityValue: 1, areaValue: 0.2, notes: "General average N application rate (~120 kg N/ha) for crops without a specific rule on file." },
   { crop: "", product: "DAP", productCategory: "fertilizer", quantityValue: 1, areaValue: 0.4, notes: "General average P2O5 application rate (~60 kg P2O5/ha) for crops without a specific rule on file." },
   { crop: "", product: "MOP", productCategory: "fertilizer", quantityValue: 1, areaValue: 0.5, notes: "General average K2O application rate (~50 kg K2O/ha) - MOP had no rule at all before this." },
+  { crop: "", product: "NPK", productCategory: "fertilizer", quantityValue: 1, areaValue: 0.4, notes: "General NPK-complex rate fallback so NPK coupons are issuable like DAP/MOP." },
 ];
 
 const run = async () => {
